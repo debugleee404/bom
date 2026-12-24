@@ -1,7 +1,8 @@
 import type { MetadataRoute } from "next";
-import { readBlogPosts } from "@/lib/blog";
+import { connection } from "next/server";
+import { loadBlogPosts } from "@/lib/blog";
 import { BLOG_BOARDS } from "@/lib/blog-taxonomy";
-import { readPosts } from "@/lib/posts";
+import { loadPosts } from "@/lib/posts";
 import { BOARDS } from "@/lib/taxonomy";
 
 const BASE_URL = "https://benevolent-dango-95a17f.netlify.app";
@@ -12,8 +13,12 @@ function parseDate(value: string): Date | undefined {
   return Number.isNaN(parsed.getTime()) ? undefined : parsed;
 }
 
-export default function sitemap(): MetadataRoute.Sitemap {
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  // 새 글이 배포 없이 바로 사이트맵에 들어오도록 요청 때마다 최신 글을 읽습니다.
+  await connection();
   const now = new Date();
+  const posts = await loadPosts();
+  const blogPosts = await loadBlogPosts();
 
   const staticRoutes: MetadataRoute.Sitemap = [
     { url: `${BASE_URL}/`, lastModified: now, changeFrequency: "daily", priority: 1.0 },
@@ -38,14 +43,14 @@ export default function sitemap(): MetadataRoute.Sitemap {
     priority: board.id === "all" ? 0.8 : 0.7,
   }));
 
-  const postRoutes: MetadataRoute.Sitemap = readPosts().map((post) => ({
+  const postRoutes: MetadataRoute.Sitemap = posts.map((post) => ({
     url: `${BASE_URL}/posts/${encodeURIComponent(post.id)}`,
     lastModified: parseDate(post.postedAt) ?? now,
     changeFrequency: post.closed ? "monthly" : "weekly",
     priority: post.closed ? 0.4 : 0.7,
   }));
 
-  const blogPostRoutes: MetadataRoute.Sitemap = readBlogPosts().map((post) => ({
+  const blogPostRoutes: MetadataRoute.Sitemap = blogPosts.map((post) => ({
     url: `${BASE_URL}/blog/post/${encodeURIComponent(post.id)}`,
     lastModified: parseDate(post.publishedAt) ?? now,
     changeFrequency: "monthly",

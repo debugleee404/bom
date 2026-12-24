@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { connection } from "next/server";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { PageShell } from "@/components/page-shell";
 import { PostTools } from "@/components/post-tools";
 import { displayDate } from "@/lib/date";
-import { getPosts, readPosts } from "@/lib/posts";
+import { getPosts, loadPosts } from "@/lib/posts";
 import {
   categoryLabel,
   disabilitySummary,
@@ -18,8 +19,9 @@ import {
 type PostProps = { params: Promise<{ id: string }> };
 
 export async function generateMetadata({ params }: PostProps): Promise<Metadata> {
+  await connection();
   const { id } = await params;
-  const post = readPosts().find((item) => item.id === id);
+  const post = (await loadPosts()).find((item) => item.id === id);
   if (!post) return { title: "글을 찾지 못했습니다" };
   return {
     title: post.title,

@@ -1,17 +1,19 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { connection } from "next/server";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { PageShell } from "@/components/page-shell";
 import { PostTools } from "@/components/post-tools";
-import { readBlogPosts, getBlogPosts } from "@/lib/blog";
+import { loadBlogPosts, getBlogPosts } from "@/lib/blog";
 import { blogCategoryLabel } from "@/lib/blog-taxonomy";
 
 type BlogPostProps = { params: Promise<{ id: string }> };
 
 export async function generateMetadata({ params }: BlogPostProps): Promise<Metadata> {
+  await connection();
   const { id } = await params;
-  const post = readBlogPosts().find((item) => item.id === id);
+  const post = (await loadBlogPosts()).find((item) => item.id === id);
   if (!post) return { title: "블로그 자료를 찾지 못했습니다" };
   return {
     title: post.title,
