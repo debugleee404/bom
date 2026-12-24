@@ -1,0 +1,14 @@
+# robots.txt for 일취월장 - 장애인 일자리 및 지원 정보 플랫폼
+User-agent: *
+Allow: /
+Disallow: /admin
+
+User-agent: Yeti
+Allow: /
+Disallow: /admin
+
+User-agent: Googlebot
+Allow: /
+Disallow: /admin
+
+Sitemap: https://benevolent-dango-95a17f.netlify.app/sitemap.xml
