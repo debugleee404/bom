@@ -6,9 +6,14 @@ import { redirect } from "next/navigation";
 import { ADMIN_COOKIE, adminToken, isAdmin, passwordMatches } from "@/lib/auth";
 import { fetchNaverPost, type BlogPreview } from "@/lib/blog-import";
 import { parseBlogForm } from "@/lib/blog-schema";
-import { readBlogPosts, writeBlogPosts } from "@/lib/blog";
-import { readPosts, writePosts } from "@/lib/posts";
+import { deleteBlogPost, findBlogPost, saveBlogPost } from "@/lib/blog";
+import { deletePost, findPost, savePost } from "@/lib/posts";
 import { parsePostForm } from "@/lib/schema";
+import {
+  SupabaseConfigError,
+  SupabaseTableMissingError,
+  SupabaseWriteError,
+} from "@/lib/supabase";
 import type { FormState } from "@/lib/types";
 
 function cookieOptions() {
@@ -19,6 +24,31 @@ function cookieOptions() {
     path: "/",
     maxAge: 60 * 60 * 24 * 14,
   };
+}
+
+/** 글을 저장·삭제한 뒤 모든 목록·게시판·검색·상세·사이트맵이 다음 요청부터 새 내용을 보게 합니다. */
+function revalidateContent() {
+  revalidatePath("/", "layout");
+  revalidatePath("/sitemap.xml");
+}
+
+function saveErrorMessage(error: unknown, kind: "post" | "blog"): string {
+  const exportGuide =
+    kind === "post"
+      ? "급한 대로는 아래 ‘JSON 내려받기’로 파일을 받아 일취월장 운영진에게 보내 주세요."
+      : "급한 대로는 아래 ‘이 글 JSON 내려받기’로 파일을 받아 일취월장 운영진에게 보내 주세요.";
+  if (error instanceof SupabaseConfigError) {
+    return `지금은 데이터베이스(Supabase) 저장 설정이 아직 끝나지 않아 글을 저장하지 못했습니다. 일취월장 운영진(광야 님)에게 알려 주세요. ${exportGuide}`;
+  }
+  if (error instanceof SupabaseTableMissingError) {
+    return `데이터베이스에 글을 담을 표가 아직 만들어지지 않아 저장하지 못했습니다. 운영진이 안내한 SQL을 한 번 실행하면 바로 저장됩니다. ${exportGuide}`;
+  }
+  if (error instanceof SupabaseWriteError) {
+    console.warn(`[actions] Supabase 저장 실패: ${error.status} ${error.message}`);
+    return "데이터베이스에 저장하지 못했습니다. 잠시 뒤 다시 해 주세요. 계속 안 되면 운영진에게 알려 주세요.";
+  }
+  console.error("[actions] 알 수 없는 저장 오류", error);
+  return `글을 저장하지 못했습니다. 잠시 뒤 다시 해 주세요. ${exportGuide}`;
 }
 
 export async function loginAction(_prev: FormState, formData: FormData): Promise<FormState> {
@@ -46,67 +76,52 @@ export async function logoutAction() {
 
 export async function savePostAction(_prev: FormState, formData: FormData): Promise<FormState> {
   if (!(await isAdmin())) return { ok: false, message: "다시 로그인해 주세요." };
-  const posts = readPosts();
   const id = String(formData.get("id") ?? "").trim();
-  const existing = id ? posts.find((post) => post.id === id) : undefined;
+  const existing = id ? await findPost(id) : undefined;
   if (id && !existing) return { ok: false, message: "수정할 글을 찾지 못했습니다." };
   const parsed = parsePostForm(formData, existing);
   if ("errors" in parsed) {
     return { ok: false, message: "입력한 내용을 다시 확인해 주세요.", fieldErrors: parsed.errors };
   }
-  const next = existing
-    ? posts.map((post) => (post.id === existing.id ? parsed.post : post))
-    : [parsed.post, ...posts];
   try {
-    writePosts(next);
-  } catch {
-    return {
-      ok: false,
-      message:
-        "이 서버에는 파일을 저장할 수 없습니다. 아래 JSON 내려받기로 파일을 받은 뒤 data/posts.json을 바꾸고 다시 배포해 주세요.",
-    };
+    await savePost(parsed.post);
+  } catch (error) {
+    return { ok: false, message: saveErrorMessage(error, "post") };
   }
-  revalidatePath("/", "layout");
+  revalidateContent();
   redirect("/admin?status=saved");
 }
 
 export async function saveBlogPostAction(_prev: FormState, formData: FormData): Promise<FormState> {
   if (!(await isAdmin())) return { ok: false, message: "다시 로그인해 주세요." };
-  const posts = readBlogPosts();
   const id = String(formData.get("id") ?? "").trim();
-  const existing = id ? posts.find((post) => post.id === id) : undefined;
+  const existing = id ? await findBlogPost(id) : undefined;
   if (id && !existing) return { ok: false, message: "수정할 블로그 자료를 찾지 못했습니다." };
   const parsed = parseBlogForm(formData, existing);
   if ("errors" in parsed) {
     return { ok: false, message: "입력한 내용을 다시 확인해 주세요.", fieldErrors: parsed.errors };
   }
-  const next = existing
-    ? posts.map((post) => (post.id === existing.id ? parsed.post : post))
-    : [parsed.post, ...posts];
   try {
-    writeBlogPosts(next);
-  } catch {
-    return {
-      ok: false,
-      message:
-        "이 서버에는 파일을 저장할 수 없습니다. 아래 ‘이 글 JSON 내려받기’로 파일을 받아 data/blog-posts.json에 넣거나, 일취월장 운영진에게 저장을 부탁해 주세요.",
-    };
+    await saveBlogPost(parsed.post);
+  } catch (error) {
+    return { ok: false, message: saveErrorMessage(error, "blog") };
   }
-  revalidatePath("/", "layout");
+  revalidateContent();
   redirect("/admin?tab=blog&status=blog-saved");
 }
 
 export async function deleteBlogPostAction(formData: FormData) {
   if (!(await isAdmin())) redirect("/admin?tab=blog");
   const id = String(formData.get("id") ?? "");
-  const posts = readBlogPosts();
-  if (!posts.some((post) => post.id === id)) redirect("/admin?tab=blog&status=blog-missing");
+  const existing = await findBlogPost(id);
+  if (!existing) redirect("/admin?tab=blog&status=blog-missing");
   try {
-    writeBlogPosts(posts.filter((post) => post.id !== id));
-  } catch {
+    await deleteBlogPost(id);
+  } catch (error) {
+    console.warn("[actions] 블로그 자료 삭제 실패", error instanceof Error ? error.name : "");
     redirect("/admin?tab=blog&status=blog-write-failed");
   }
-  revalidatePath("/", "layout");
+  revalidateContent();
   redirect("/admin?tab=blog&status=blog-deleted");
 }
 
@@ -121,14 +136,14 @@ export async function importBlogPreviewAction(input: string): Promise<BlogPrevie
 export async function deletePostAction(formData: FormData) {
   if (!(await isAdmin())) redirect("/admin");
   const id = String(formData.get("id") ?? "");
-  const posts = readPosts();
-  if (!posts.some((post) => post.id === id)) redirect("/admin?status=missing");
+  const existing = await findPost(id);
+  if (!existing) redirect("/admin?status=missing");
   try {
-    writePosts(posts.filter((post) => post.id !== id));
-  } catch {
+    await deletePost(id);
+  } catch (error) {
+    console.warn("[actions] 글 삭제 실패", error instanceof Error ? error.name : "");
     redirect("/admin?status=write-failed");
   }
-  revalidatePath("/", "layout");
+  revalidateContent();
   redirect("/admin?status=deleted");
 }
-

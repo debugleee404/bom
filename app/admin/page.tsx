@@ -5,8 +5,8 @@ import { PageShell } from "@/components/page-shell";
 import { AdminPanel, LoginPanel } from "@/components/admin-panel";
 import { BlogAdminPanel } from "@/components/blog-admin-panel";
 import { isAdmin } from "@/lib/auth";
-import { readBlogPosts } from "@/lib/blog";
-import { readPosts } from "@/lib/posts";
+import { loadBlogPosts } from "@/lib/blog";
+import { loadPosts } from "@/lib/posts";
 
 export const metadata: Metadata = {
   title: "관리자",
@@ -18,12 +18,12 @@ const statusMessage: Record<string, string> = {
   saved: "글을 저장했습니다.",
   deleted: "글을 삭제했습니다.",
   missing: "글을 찾지 못했습니다.",
-  "write-failed": "파일을 저장하지 못했습니다. JSON을 내려받아 data/posts.json을 직접 바꿔 주세요.",
+  "write-failed": "데이터베이스에 저장하지 못해 삭제하지 못했습니다. 설정이 아직 끝나지 않았거나 잠시 문제가 생겼습니다. 일취월장 운영진에게 알려 주세요.",
   "blog-saved": "블로그 자료를 저장했습니다.",
   "blog-deleted": "블로그 자료를 삭제했습니다.",
   "blog-missing": "블로그 자료를 찾지 못했습니다.",
   "blog-write-failed":
-    "파일을 저장하지 못했습니다. 블로그 JSON을 내려받아 data/blog-posts.json을 직접 바꿔 주세요.",
+    "데이터베이스에 저장하지 못해 삭제하지 못했습니다. 설정이 아직 끝나지 않았거나 잠시 문제가 생겼습니다. 일취월장 운영진에게 알려 주세요.",
 };
 
 type AdminProps = {
@@ -73,8 +73,8 @@ async function AdminView({ searchParams }: AdminProps) {
   const message = statusMessage[status] ?? "";
   const tab = params.tab === "blog" ? "blog" : "posts";
   const authed = await isAdmin();
-  const posts = authed && tab === "posts" ? readPosts() : [];
-  const blogPosts = authed && tab === "blog" ? readBlogPosts() : [];
+  const posts = authed && tab === "posts" ? await loadPosts() : [];
+  const blogPosts = authed && tab === "blog" ? await loadBlogPosts() : [];
 
   return (
     <PageShell backHref="/" kicker="운영" title="관리자" lead="글을 올리거나 고치거나 지웁니다. 비밀번호는 서버에만 있습니다.">
