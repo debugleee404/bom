@@ -13,13 +13,14 @@ function safeEqual(a: Buffer, b: Buffer) {
 }
 
 export function adminPassword() {
-  return process.env.ADMIN_PASSWORD ?? "";
+  return (process.env.ADMIN_PASSWORD ?? "").trim();
 }
 
 export function passwordMatches(input: string) {
   const expected = adminPassword();
-  if (!expected) return false;
-  return safeEqual(mac(input), mac(expected));
+  const candidate = input.trim();
+  if (!expected || !candidate) return false;
+  return safeEqual(mac(candidate), mac(expected));
 }
 
 export function adminToken() {
