@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import { Suspense, type ReactNode } from "react";
+import { MovedBanner } from "@/components/moved-banner";
 import { NavMemory } from "@/components/nav-memory";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import "./globals.css";
+import "./moved-notice.css";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://benevolent-dango-95a17f.netlify.app"),
@@ -61,6 +63,9 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           본문으로 건너뛰기
         </a>
         <SiteHeader />
+        <Suspense fallback={null}>
+          <MovedBanner />
+        </Suspense>
         {children}
         <SiteFooter />
         <Suspense fallback={null}>
